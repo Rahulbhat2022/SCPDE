@@ -1,0 +1,39 @@
+
+Grid 32 x 32
+  step   5000  t =  18.788  dt = 3.64e-03  E_steady = 9.91e-04  max|div| = 3.4e-15
+  steady state after 9567 steps, t = 35.428
+  max|div u| = 2.89e-15,  max Poisson residual = 3.98e-13
+  main         vortex centre (0.594, 0.656),  psi = -1.03e-01
+  bottom left  vortex centre (0.062, 0.031),  psi = 8.37e-06
+  bottom right vortex centre (0.906, 0.125),  psi = 2.82e-04
+
+Grid 64 x 64
+  step   5000  t =  16.355  dt = 3.20e-03  E_steady = 1.80e-03  max|div| = 7.1e-15
+  step  10000  t =  32.343  dt = 3.20e-03  E_steady = 1.65e-05  max|div| = 6.5e-15
+  steady state after 10528 steps, t = 34.031
+  max|div u| = 6.55e-15,  max Poisson residual = 3.87e-12
+  main         vortex centre (0.578, 0.641),  psi = -1.09e-01
+  bottom left  vortex centre (0.047, 0.031),  psi = 5.54e-06
+  bottom right vortex centre (0.906, 0.125),  psi = 2.60e-04
+
+Grid 128 x 128
+  step   5000  t =   9.537  dt = 1.91e-03  E_steady = 1.19e-02  max|div| = 1.4e-14
+  step  10000  t =  19.073  dt = 1.91e-03  E_steady = 8.01e-04  max|div| = 1.4e-14
+  step  15000  t =  28.610  dt = 1.91e-03  E_steady = 4.65e-05  max|div| = 1.4e-14
+  steady state after 17684 steps, t = 33.730
+  max|div u| = 1.42e-14,  max Poisson residual = 4.00e-11
+  main         vortex centre (0.586, 0.641),  psi = -1.10e-01
+  bottom left  vortex centre (0.039, 0.039),  psi = 4.79e-06
+  bottom right vortex centre (0.898, 0.117),  psi = 2.56e-04
+
+Grid influence: max centreline difference
+  32 vs 64:  3.36e-02
+  64 vs 128: 8.15e-03   ratio 4.1  (about 4 for second order)
+
+Grid 64 x 64 with half the time step (C = 0.25)
+  step   5000  t =   8.347  dt = 1.61e-03  E_steady = 1.62e-02  max|div| = 6.8e-15
+  step  10000  t =  16.356  dt = 1.60e-03  E_steady = 1.80e-03  max|div| = 7.1e-15
+  step  15000  t =  24.350  dt = 1.60e-03  E_steady = 1.76e-04  max|div| = 6.7e-15
+  step  20000  t =  32.344  dt = 1.60e-03  E_steady = 1.65e-05  max|div| = 7.1e-15
+  steady state after 21059 steps, t = 34.037
+  max centreline difference to C = 0.5: 2.36e-08

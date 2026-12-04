@@ -1,0 +1,20 @@
+Reynolds numbers, grid 192 x 32
+  Re = 50                t =   27.4   L_r = 1.044   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+  Re = 100               t =   55.9   L_r = 1.798   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+  Re = 200               t =  147.5   L_r = 3.090   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+
+Grid influence, Re = 100
+  96 x 16                t =   55.1   L_r = 1.769   Q_in = 0.335938   Q_out = 0.335938   E_mass = 0.0e+00   max|div| = 1.7e-15
+  192 x 32               t =   55.9   L_r = 1.798   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+  384 x 64               t =   56.2   L_r = 1.810   Q_in = 0.333496   Q_out = 0.333496   E_mass = 0.0e+00   max|div| = 7.1e-15
+  change 16->32: 0.028,  32->64: 0.012
+
+Outlet location, Re = 100, 32 cells per unit length
+  L = 3                  t =   30.5   L_r = nan   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+                         max |u - u(L=10)| at x = 2.5: 6.1e-02   min u at outlet: -6.3e-03  (< 0 means backflow into the domain)
+  L = 4                  t =   53.6   L_r = 1.798   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+                         max |u - u(L=10)| at x = 2.5: 2.7e-05   min u at outlet: 2.1e-02  (< 0 means backflow into the domain)
+  L = 6                  t =   55.9   L_r = 1.798   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+                         max |u - u(L=10)| at x = 2.5: 2.6e-06   min u at outlet: 3.0e-02  (< 0 means backflow into the domain)
+  L = 10                 t =   58.7   L_r = 1.798   Q_in = 0.333984   Q_out = 0.333984   E_mass = 0.0e+00   max|div| = 3.6e-15
+                         max |u - u(L=10)| at x = 2.5: 0.0e+00   min u at outlet: 3.1e-02  (< 0 means backflow into the domain)

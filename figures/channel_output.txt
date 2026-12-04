@@ -1,0 +1,20 @@
+Exact: dp/dx = -0.0800,  Q_in = Q_out = 0.6667
+
+N/unit  grid      Q_in      Q_out     E_mass   max|div|   max err u  L2 err u   max err p
+    8    32x8    0.671875  0.671875  0.0e+00  8.7e-16   9.88e-03   1.14e-02   1.35e-02
+   16    64x16   0.667969  0.667969  0.0e+00  1.8e-15   3.17e-03   3.06e-03   4.36e-03
+   32   128x32   0.666992  0.666992  0.0e+00  3.4e-15   8.84e-04   7.79e-04   1.48e-03
+   64   256x64   0.666748  0.666748  0.0e+00  7.1e-15   2.33e-04   1.96e-04   5.53e-04
+order (max):  1.64 1.84 1.93
+order (L2):   1.89 1.97 1.99
+(Q_in is the midpoint sum of the inlet profile: 2/3 + h^2/3, not exactly 2/3)
+
+Outlet study, parabolic inflow, N = 16: max |u - u(L=4)| at the same x
+  L = 1.0:  at x = L/2: 5.8e-06   at the outlet x = L: 1.4e-04
+  L = 2.0:  at x = L/2: 7.4e-08   at the outlet x = L: 4.1e-05
+
+Outlet study, plug inflow, N = 16: max |u - u(L=8)| at the same x
+  L = 0.5:  at x = L/2: 1.1e-02   at the outlet x = L: 7.0e-02
+  L = 1.0:  at x = L/2: 1.2e-03   at the outlet x = L: 2.5e-02
+  L = 2.0:  at x = L/2: 1.4e-05   at the outlet x = L: 6.8e-03
+  L = 4.0:  at x = L/2: 2.9e-09   at the outlet x = L: 7.3e-04
