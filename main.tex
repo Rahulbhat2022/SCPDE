@@ -1,0 +1,1134 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Uppsala University assignment report, adapted from the title-page template
+% supplied by the user. Original: WikiBooks; adapted by Elsa Slattegard.
+% Template source: https://www.LaTeXTemplates.com
+% Template licence: CC BY-NC-SA 3.0.
+% Compile twice with: pdflatex scpde_report.tex
+% Optional logo: place Uppsala_University_seal_svg.png beside this source.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{placeins}
+\usepackage[hidelinks]{hyperref}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{2em}
+\setlist{itemsep=0.2em,topsep=0.3em}
+\numberwithin{equation}{section}
+\setcounter{tocdepth}{2}
+\hypersetup{pdftitle={Finite Difference Solution of Incompressible Navier--Stokes Equations: Tasks 1--8},pdfauthor={Elias Benjaminsson and Rahul Bhat}}
+
+% Editable title-page information. Add co-authors if appropriate.
+\newcommand{\CourseName}{Computational Science for PDEs}
+\newcommand{\CourseCode}{} % Insert the course code here if required.
+\newcommand{\AuthorName}{Elias Benjaminsson, Rahul Bhat}
+\newcommand{\ReportDate}{1 December 2026}
+\newcommand{\vel}{\mathbf{u}}
+\newcommand{\force}{\mathbf{f}}
+\newcommand{\normal}{\mathbf{n}}
+\newcommand{\grad}{\nabla}
+\newcommand{\dt}{\Delta t}
+\newcommand{\half}{\tfrac12}
+\newcommand{\HRule}{\rule{\linewidth}{0.5mm}}
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\centering
+\textsc{\LARGE Uppsala University}\\[1.1cm]
+\IfFileExists{Uppsala_University_seal_svg.png}{%
+  \includegraphics[width=3cm]{Uppsala_University_seal_svg.png}\\[0.8cm]
+}{\vspace{0.8cm}}
+\textsc{\Large \CourseName}\\[0.5cm]
+\ifx\CourseCode\empty\else\textsc{\large\CourseCode}\\[0.5cm]\fi
+\HRule\\[0.45cm]
+{\huge\bfseries Finite Difference Solution of Incompressible Navier--Stokes Equations\par}
+\vspace{0.4cm}
+{\Large Report: Tasks 1--8\par}
+\vspace{0.45cm}
+\HRule\\[1.5cm]
+\begin{minipage}{0.65\textwidth}
+\centering\large
+\emph{Authors:}\\[0.2cm]
+\AuthorName
+\end{minipage}\\[1.5cm]
+{\large\ReportDate\par}
+\vfill
+\end{titlepage}
+
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\section{Preword/AI Usage Statement}
+Hello. Me and Rahul have never had an intro course to this course, as such it has been quite difficult understanding the subjects, with half the time spent on just catching up on knowledge. As such, ChatGPT has been used quite frequently during this project as a learning aid. We have written down all answers and derivations physically and asked the LLM several questions per subtask to understand this project, but more importantly the course subjects. If needed, we can scan in all physical notes to the appendix as proof. Lastly, we want to say that this project has been a great way to understand the course, and since we started this project we have been able to understand much more of he lectures. AI was also used for corrections and spell check.  
+
+
+\section{Introduction}
+The incompressible Navier--Stokes equations describe the motion of a viscous fluid whose density is constant. Applications include flow through channels, circulation in enclosed cavities, and flow separation behind obstacles. Although the geometry of these problems can be simple, computing their solutions requires both the velocity and the pressure to be determined consistently.
+
+This report addresses Tasks 1--8 of the project description by Mirzaei~\cite{project}. The objective is to derive a finite-difference projection method, explain its boundary conditions, establish discrete incompressibility and mass conservation, and examine the prescribed time-step restrictions (Tasks 1--6). The method is then implemented, verified and applied to the lid-driven cavity, straight channel and backward-facing step benchmarks (Task 7, Section~\ref{sec:task7}). Finally, higher-order projection methods are compared on the basis of the literature (Task 8, Section~\ref{sec:task8}).
+
+\subsection{Governing equations and notation}
+Let $\Omega\subset\mathbb R^2$ be the fluid domain, with boundary $\partial\Omega$. The velocity is $\vel=(u,v)^T$, where $u$ and $v$ are the horizontal and vertical components. The pressure is $p$. For constant density $\rho$ and kinematic viscosity $\nu$, the equations are
+\begin{align}
+\frac{\partial\vel}{\partial t}+(\vel\cdot\grad)\vel
+&=-\frac{1}{\rho}\grad p+\nu\grad^2\vel+\force,
+\label{eq:momentum}\\
+\grad\cdot\vel&=0.\label{eq:incompressible}
+\end{align}
+Here $\force=(f_1,f_2)^T$ is an external acceleration, such as gravity. The differential operators are
+\begin{equation}
+\grad=\begin{pmatrix}\partial_x\\\partial_y\end{pmatrix},
+\qquad \grad^2=\partial_{xx}+\partial_{yy},
+\qquad \grad\cdot\vel=\partial_xu+\partial_yv.
+\end{equation}
+The convection term describes transport by the moving fluid, the pressure gradient produces acceleration, and viscosity smooths velocity differences. The divergence-free condition expresses local volume balance: the volume entering a small region equals the volume leaving it. It does not require the velocity itself to vanish.
+
+We use $t_{n+1}=t_n+\dt$, with superscripts $n$ and $n+1$ denoting time levels. A superscript $*$ denotes an intermediate predicted velocity, and $\phi$ denotes a pressure correction. The vector $\normal$ is the outward unit normal on a boundary.
+
+\section{Approach and method}
+\subsection{A fully explicit update and its limitations}
+\subsubsection{Forward Euler discretization }
+Approximating the time derivative in~\eqref{eq:momentum} by Forward Euler and evaluating every spatial term at time $t_n$ gives
+\begin{equation}
+\frac{\vel^{n+1}-\vel^n}{\dt}+(\vel^n\cdot\grad)\vel^n
+=-\frac{1}{\rho}\grad p^n+\nu\grad^2\vel^n+\force^n.
+\end{equation}
+Solving for the new velocity yields
+\begin{equation}
+\boxed{\vel^{n+1}=\vel^n-\dt(\vel^n\cdot\grad)\vel^n
+-\frac{\dt}{\rho}\grad p^n+\nu\dt\grad^2\vel^n+\dt\force^n.}
+\label{eq:explicit}
+\end{equation}
+All quantities on the right-hand side are known. However, this update does not explicitly impose incompressibility at the new time.
+
+\subsubsection{Divergence of the update }
+Taking the divergence of~\eqref{eq:explicit} gives
+\begin{align}
+\grad\cdot\vel^{n+1}
+={}&\grad\cdot\vel^n-\dt\grad\cdot[(\vel^n\cdot\grad)\vel^n]
+-\frac{\dt}{\rho}\grad^2p^n\nonumber\\
+&+\nu\dt\grad^2(\grad\cdot\vel^n)+\dt\grad\cdot\force^n.
+\end{align}
+For sufficiently smooth fields, the divergence and Laplacian commute. If $\grad\cdot\vel^n=0$, the first and viscous terms vanish, leaving
+\begin{equation}
+\boxed{\grad\cdot\vel^{n+1}=\dt\left(
+-\grad\cdot[(\vel^n\cdot\grad)\vel^n]
+-\frac{1}{\rho}\grad^2p^n+\grad\cdot\force^n\right).}
+\label{eq:explicit_div}
+\end{equation}
+The expression in parentheses is not forced to be zero by the explicit update itself. Thus the method does not, in general, guarantee a divergence-free new velocity.
+
+There is an important qualification. If the old pressure satisfies the exact compatibility equation
+\begin{equation}
+\grad^2p^n=-\rho\grad\cdot[(\vel^n\cdot\grad)\vel^n]
++\rho\grad\cdot\force^n,
+\end{equation}
+then the terms in~\eqref{eq:explicit_div} cancel at the continuous spatial level. Obtaining and retaining this cancellation numerically requires compatible operators and boundary conditions. It is therefore a consequence of pressure--velocity coupling, rather than a property supplied by the explicit update alone.
+
+\subsubsection{Why pressure must be coupled to velocity }
+Equation~\eqref{eq:explicit} contains $p^n$ but supplies no equation for $p^{n+1}$. In the incompressible formulation, pressure has no independent time-evolution equation analogous to that of velocity. Instead, it acts as a constraint variable that makes the velocity satisfy~\eqref{eq:incompressible}. A suitable numerical method must advance the momentum equation, determine a compatible pressure, preserve discrete incompressibility, and respect the boundary conditions at each step.
+
+\subsection{Pressure-correction projection method}
+\label{sec:method_start}
+We retain the new pressure in the momentum update while treating convection and diffusion explicitly:
+\begin{equation}
+\frac{\vel^{n+1}-\vel^n}{\dt}+(\vel^n\cdot\grad)\vel^n
+=-\frac{1}{\rho}\grad p^{n+1}+\nu\grad^2\vel^n+\force^n.
+\label{eq:desired}
+\end{equation}
+The predictor replaces $p^{n+1}$ with the known pressure $p^n$:
+\begin{equation}
+\vel^*=\vel^n-\dt(\vel^n\cdot\grad)\vel^n
+-\frac{\dt}{\rho}\grad p^n+\nu\dt\grad^2\vel^n+\dt\force^n.
+\label{eq:predictor}
+\end{equation}
+The intermediate field need not be divergence-free. Define
+\begin{equation}
+\phi=p^{n+1}-p^n.\label{eq:pressure_update}
+\end{equation}
+Subtracting the predictor equation from~\eqref{eq:desired} cancels the old velocity, convection, diffusion and forcing terms:
+\begin{equation}
+\frac{\vel^{n+1}-\vel^*}{\dt}=-\frac{1}{\rho}\grad\phi.
+\end{equation}
+Hence the velocity correction is
+\begin{equation}
+\boxed{\vel^{n+1}=\vel^*-\frac{\dt}{\rho}\grad\phi.}
+\label{eq:correction}
+\end{equation}
+Taking its divergence and imposing $\grad\cdot\vel^{n+1}=0$ yields
+\begin{equation}
+0=\grad\cdot\vel^*-\frac{\dt}{\rho}\grad^2\phi,
+\end{equation}
+so the pressure correction satisfies the Poisson equation
+\begin{equation}
+\boxed{\grad^2\phi=\frac{\rho}{\dt}\grad\cdot\vel^*.}
+\label{eq:poisson}
+\end{equation}
+After solving this equation, the final updates are~\eqref{eq:correction} and $p^{n+1}=p^n+\phi$. The approach is appropriate because it separates the coupled problem into an explicit prediction and a scalar elliptic solve. The gradient correction removes divergence; its curl is zero, so it does not alter the interior vorticity at the continuous level.
+
+\subsection{Boundary conditions for the correction}
+\subsubsection{Prescribed velocity}
+Suppose $\vel^{n+1}=\mathbf g^{n+1}$ on a velocity boundary. Taking the normal component of~\eqref{eq:correction} gives
+\begin{equation}
+\mathbf g^{n+1}\cdot\normal=\vel^*\cdot\normal
+-\frac{\dt}{\rho}\frac{\partial\phi}{\partial n}.
+\end{equation}
+Consequently,
+\begin{equation}
+\boxed{\frac{\partial\phi}{\partial n}
+=\frac{\rho}{\dt}(\vel^*-\mathbf g^{n+1})\cdot\normal.}
+\label{eq:neumann_general}
+\end{equation}
+If the predicted velocity already matches the prescribed new-time velocity, the condition becomes homogeneous Neumann:
+\begin{equation}
+\boxed{\frac{\partial\phi}{\partial n}=0.}\label{eq:hom_neumann}
+\end{equation}
+This preserves the specified normal boundary velocity during projection. The full vector correction also formally relates tangential derivatives of $\phi$ to tangential velocity changes. These must not be imposed as arbitrary extra conditions on the scalar Poisson problem. Tangential no-slip conditions are handled separately by the velocity boundary or ghost-point treatment.
+
+\subsubsection{Prescribed pressure}
+At a pressure boundary, $p^{n+1}=p_{\mathrm{out}}$. The pressure update therefore requires
+\begin{equation}
+\boxed{\phi=p_{\mathrm{out}}-p^n\quad\text{on the pressure boundary}.}
+\label{eq:dirichlet}
+\end{equation}
+This is a Dirichlet condition. It reduces to $\phi=0$ only if the previous boundary pressure already equals $p_{\mathrm{out}}$. In particular, setting $p_{\mathrm{out}}=0$ is insufficient unless $p^n=0$ there as well.
+
+\begin{table}[htbp]
+\centering
+\caption{Pressure-correction boundary conditions when the predictor matches prescribed velocity data at $t_{n+1}$.}
+\label{tab:bc}
+\begin{tabularx}{\textwidth}{@{}Xl@{}}
+\toprule
+Boundary type & Condition for $\phi$\\
+\midrule
+Stationary no-slip wall & $\partial_n\phi=0$\\
+Moving wall with prescribed velocity & $\partial_n\phi=0$\\
+Inlet with prescribed velocity profile & $\partial_n\phi=0$\\
+Outlet with prescribed pressure & $\phi=p_{\mathrm{out}}-p^n$\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Uniqueness and compatibility for Neumann data}
+If all correction boundaries are homogeneous Neumann, the solution is determined only up to a constant. For any constant $C$,
+\begin{equation}
+\grad^2(\phi+C)=\grad^2\phi,
+\qquad\partial_n(\phi+C)=\partial_n\phi.
+\end{equation}
+Uniqueness can be enforced by fixing one reference value or requiring $\int_\Omega\phi\,d\Omega=0$. Neither choice changes the corrected velocity because $\grad C=0$.
+
+Existence also requires compatibility. Integrating~\eqref{eq:poisson} and applying the divergence theorem gives
+\begin{equation}
+\frac{\rho}{\dt}\int_\Omega\grad\cdot\vel^*\,d\Omega
+=\int_{\partial\Omega}\partial_n\phi\,ds=0.
+\end{equation}
+Thus the predicted net boundary flux must vanish. A pressure reference removes the arbitrary constant but cannot repair incompatible prescribed inflow and outflow.
+
+\subsection{MAC grid and spatial discretization}
+The rectangular domain $[0,L]\times[0,H]$ is divided into $N_x\times N_y$ cells, with $h=L/N_x=H/N_y$. Cell centres are
+\begin{equation}
+x_i=(i-\half)h,\qquad y_j=(j-\half)h.
+\end{equation}
+The MAC arrangement places pressure and correction values at cell centres, horizontal velocity at vertical faces, and vertical velocity at horizontal faces:
+\begin{equation}
+p_{i,j},\ \phi_{i,j};\qquad u_{i+\half,j};\qquad v_{i,j+\half}.
+\end{equation}
+This arrangement couples adjacent pressures directly through face velocities and produces compatible discrete gradient and divergence operators.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=1.1]
+\draw[thick] (0,0) rectangle (4,3);
+\draw[dashed,gray] (2,0)--(2,3) (0,1.5)--(4,1.5);
+\fill (2,1.5) circle (2.5pt);
+\node[above right] at (2,1.5) {$p_{i,j},\ \phi_{i,j}$};
+\draw[->,very thick] (-0.35,1.5)--(0.35,1.5);
+\draw[->,very thick] (3.65,1.5)--(4.35,1.5);
+\draw[->,very thick] (2,-0.35)--(2,0.35);
+\draw[->,very thick] (2,2.65)--(2,3.35);
+\node[left] at (-0.35,1.5) {$u_{i-\half,j}$};
+\node[right] at (4.35,1.5) {$u_{i+\half,j}$};
+\node[below] at (2,-0.35) {$v_{i,j-\half}$};
+\node[above] at (2,3.35) {$v_{i,j+\half}$};
+\end{tikzpicture}
+\caption{Variable locations around one MAC cell (schematic). Arrows indicate the positive coordinate directions, not prescribed flow directions.}
+\label{fig:mac}
+\end{figure}
+
+\subsubsection{Pressure gradient}
+The gradient components are evaluated at the corresponding velocity faces:
+\begin{align}
+(G_xp)_{i+\half,j}&=\frac{p_{i+1,j}-p_{i,j}}{h},\label{eq:gx}\\
+(G_yp)_{i,j+\half}&=\frac{p_{i,j+1}-p_{i,j}}{h}.\label{eq:gy}
+\end{align}
+Although these formulas use two adjacent indices, they are central about the face. The pressure centres are $h/2$ on either side of that face. Taylor expansion gives
+\begin{equation}
+\frac{p(x+h/2)-p(x-h/2)}{h}=p'(x)+O(h^2).
+\end{equation}
+The denominator is $h$, the distance between the two centres.
+
+\subsubsection{Velocity diffusion}
+The Laplacian of each component is evaluated using its own neighbouring face values:
+\begin{align}
+(L_hu)_{i+\half,j}
+={}&\frac{u_{i+\frac32,j}-2u_{i+\half,j}+u_{i-\half,j}}{h^2}\nonumber\\
+&+\frac{u_{i+\half,j+1}-2u_{i+\half,j}+u_{i+\half,j-1}}{h^2},\label{eq:lu}\\
+(L_hv)_{i,j+\half}
+={}&\frac{v_{i+1,j+\half}-2v_{i,j+\half}+v_{i-1,j+\half}}{h^2}\nonumber\\
+&+\frac{v_{i,j+\frac32}-2v_{i,j+\half}+v_{i,j-\half}}{h^2}.\label{eq:lv}
+\end{align}
+These are the standard second-order central approximations to the sum of the second derivatives in the two coordinate directions.
+
+\subsubsection{Velocity convection}
+The component form of convection is
+\begin{equation}
+(\vel\cdot\grad)\vel=
+\begin{pmatrix}u\partial_xu+v\partial_yu\\u\partial_xv+v\partial_yv\end{pmatrix}.
+\end{equation}
+At a horizontal-velocity face, the required derivatives are
+\begin{align}
+(D_xu)_{i+\half,j}&=\frac{u_{i+\frac32,j}-u_{i-\half,j}}{2h},\\
+(D_yu)_{i+\half,j}&=\frac{u_{i+\half,j+1}-u_{i+\half,j-1}}{2h}.
+\end{align}
+The samples now lie $h$ on either side of the evaluation point, giving a denominator $2h$. Since $v$ is not stored at this point, interpolate the four surrounding values:
+\begin{equation}
+\bar v_{i+\half,j}=\frac14\left(
+v_{i,j-\half}+v_{i,j+\half}+v_{i+1,j-\half}+v_{i+1,j+\half}\right).
+\end{equation}
+The horizontal convection approximation is
+\begin{align}
+(N_u)_{i+\half,j}
+={}&u_{i+\half,j}\frac{u_{i+\frac32,j}-u_{i-\half,j}}{2h}\nonumber\\
+&+\bar v_{i+\half,j}\frac{u_{i+\half,j+1}-u_{i+\half,j-1}}{2h}.
+\label{eq:nu}
+\end{align}
+For the vertical equation, interpolate horizontal velocity to a vertical-velocity face:
+\begin{equation}
+\bar u_{i,j+\half}=\frac14\left(
+u_{i-\half,j}+u_{i+\half,j}+u_{i-\half,j+1}+u_{i+\half,j+1}\right).
+\end{equation}
+Then
+\begin{align}
+(N_v)_{i,j+\half}
+={}&\bar u_{i,j+\half}\frac{v_{i+1,j+\half}-v_{i-1,j+\half}}{2h}\nonumber\\
+&+v_{i,j+\half}\frac{v_{i,j+\frac32}-v_{i,j-\half}}{2h}.
+\label{eq:nv}
+\end{align}
+The central derivatives and symmetric averages are second-order accurate for smooth fields in the interior.
+
+\subsubsection{Discrete divergence}
+At cell centres the discrete divergence is
+\begin{equation}
+\boxed{(D_h\vel)_{i,j}=\frac{u_{i+\half,j}-u_{i-\half,j}}{h}
++\frac{v_{i,j+\half}-v_{i,j-\half}}{h}.}
+\label{eq:dh}
+\end{equation}
+Each face has length $h$. Thus the net outward volume flux per unit depth is
+\begin{equation}
+h\left(u_{i+\half,j}-u_{i-\half,j}+v_{i,j+\half}-v_{i,j-\half}\right).
+\end{equation}
+Dividing by the cell area $h^2$ gives~\eqref{eq:dh}. A zero value therefore represents an exact balance of the four discrete face fluxes.
+
+\subsubsection{Fully discrete prediction and boundary values}
+Combining the spatial formulas with Forward Euler yields
+\begin{align}
+u^*_{i+\half,j}=u^n_{i+\half,j}+\dt\bigg[
+&-(N_u^n)_{i+\half,j}-\frac{p^n_{i+1,j}-p^n_{i,j}}{\rho h}\nonumber\\
+&+\nu(L_hu^n)_{i+\half,j}+f^n_{1,i+\half,j}\bigg],\label{eq:ustar}\\
+v^*_{i,j+\half}=v^n_{i,j+\half}+\dt\bigg[
+&-(N_v^n)_{i,j+\half}-\frac{p^n_{i,j+1}-p^n_{i,j}}{\rho h}\nonumber\\
+&+\nu(L_hv^n)_{i,j+\half}+f^n_{2,i,j+\half}\bigg].\label{eq:vstar}
+\end{align}
+All right-hand-side quantities are evaluated at time $t_n$. Prescribed normal velocities are assigned directly to boundary faces. Tangential components generally require ghost values because their storage locations do not lie on the wall.
+
+For example, if the bottom-wall horizontal velocity is $g_u$, an interior value half a cell above the wall and a ghost value half a cell below it satisfy
+\begin{equation}
+\frac{u_{\mathrm{ghost}}+u_{\mathrm{inside}}}{2}=g_u,
+\qquad
+u_{\mathrm{ghost}}=2g_u-u_{\mathrm{inside}}.
+\label{eq:velocity_ghost}
+\end{equation}
+For a stationary wall, this reduces to $u_{\mathrm{ghost}}=-u_{\mathrm{inside}}$. Use old-time boundary data when evaluating the old-time spatial terms, then impose prescribed predictor boundary values at $t_{n+1}$.
+
+At an open outlet, a zero streamwise velocity-gradient condition can be approximated by extrapolating the predictor. The corrected outlet normal velocity must remain free to change during projection; imposing its predictor value again afterwards would generally destroy the flux balance.
+
+\subsubsection{Discrete pressure-correction equation}
+\label{sec:discrete_poisson}
+The correction is stored at cell centres. Its interior five-point equation is
+\begin{align}
+&\frac{\phi_{i+1,j}+\phi_{i-1,j}+\phi_{i,j+1}+\phi_{i,j-1}-4\phi_{i,j}}{h^2}
+\nonumber\\
+&\hspace{1cm}=\frac{\rho}{\dt}\left(
+\frac{u^*_{i+\half,j}-u^*_{i-\half,j}}{h}
++\frac{v^*_{i,j+\half}-v^*_{i,j-\half}}{h}\right).
+\label{eq:discrete_poisson}
+\end{align}
+With one unknown per fluid cell, this defines a sparse linear system $L_h\phi=b$, where $b=(\rho/\dt)D_h\vel^*$ and the boundary conditions are incorporated into its matrix and right-hand side.
+
+For a boundary face halfway between an interior centre and a ghost centre, a prescribed outward derivative $\partial_n\phi=q$ is represented by
+\begin{equation}
+\phi_{\mathrm{ghost}}=\phi_{\mathrm{inside}}+hq.
+\end{equation}
+Homogeneous Neumann data therefore give equal ghost and interior values. A prescribed face value $\phi=b_B$ gives
+\begin{equation}
+\phi_{\mathrm{ghost}}=2b_B-\phi_{\mathrm{inside}}.
+\end{equation}
+At a pressure outlet, $b_B=p_{\mathrm{out}}-p^n_B$, where $p^n_B$ is the previous boundary pressure. These expressions are substituted into the boundary-adjacent Poisson equations.
+
+For an all-Neumann problem, the constant-vector nullspace is visible directly:
+\begin{equation}
+L_h(\phi+C)=L_h\phi+\frac{C+C+C+C-4C}{h^2}=L_h\phi.
+\end{equation}
+The gradient also remains unchanged, since
+\begin{equation}
+\frac{(\phi_{i+1,j}+C)-(\phi_{i,j}+C)}{h}
+=\frac{\phi_{i+1,j}-\phi_{i,j}}{h}.
+\end{equation}
+Thus the arbitrary constant does not affect velocity. One can fix a reference cell or enforce $\sum_{i,j}\phi_{i,j}=0$. The discrete compatibility condition is $\sum_{i,j}b_{i,j}=0$ for homogeneous Neumann data on a uniform mesh.
+
+\subsubsection{Velocity and pressure updates}
+Once the correction has been computed, the updates are
+\begin{align}
+u^{n+1}_{i+\half,j}&=u^*_{i+\half,j}
+-\frac{\dt}{\rho}\frac{\phi_{i+1,j}-\phi_{i,j}}{h},\label{eq:disc_ucorr}\\
+v^{n+1}_{i,j+\half}&=v^*_{i,j+\half}
+-\frac{\dt}{\rho}\frac{\phi_{i,j+1}-\phi_{i,j}}{h},\label{eq:disc_vcorr}\\
+p^{n+1}_{i,j}&=p^n_{i,j}+\phi_{i,j}.\label{eq:disc_pcorr}
+\end{align}
+Boundary-face gradients must use the same boundary treatment as the Poisson operator.
+
+\subsubsection{Time-marching algorithm}
+\label{sec:algorithm}
+The complete procedure is as follows:
+\begin{enumerate}
+\item Construct the MAC grid and sample the initial velocity at the appropriate faces. Impose initial boundary conditions and, if necessary, project the initial field to make its discrete divergence zero.
+\item Select an initial pressure approximation consistent with any prescribed pressure boundary. Set $t=t_0$.
+\item At each step, select $\dt$ from the time-step rule, reducing it if necessary to reach the final time exactly.
+\item Fill boundary and ghost values for the old-time velocity. Evaluate the discrete pressure gradient, convection, diffusion and forcing terms.
+\item Compute the predicted velocities using~\eqref{eq:ustar}--\eqref{eq:vstar} and impose the prescribed new-time predictor boundary data.
+\item Form $b=(\rho/\dt)D_h\vel^*$ and solve~\eqref{eq:discrete_poisson}. Apply correction boundary conditions and, for an all-Neumann problem, a pressure reference or zero-mean constraint.
+\item Correct the velocities and update pressure using~\eqref{eq:disc_ucorr}--\eqref{eq:disc_pcorr}. Maintain the tangential boundary treatment without overwriting corrected open-boundary normal velocities.
+\item Check the discrete divergence and Poisson residual. Advance $t$ by $\dt$ and repeat until the final time or an appropriate steady-state criterion is reached.
+\end{enumerate}
+
+\section{Results}
+This section presents the analytical conservation results requested in Task 5 and the time-step calculation requested in Task 6. The numerical results of the implementation are presented in Section~\ref{sec:task7}.
+
+\subsection{Discrete incompressibility}
+\label{sec:incompressibility}
+Let $G_h$ denote the face-centred gradient and $D_h$ the cell-centred divergence. With consistent boundary treatment, their composition is the pressure-correction Laplacian:
+\begin{equation}
+D_hG_h=L_h.\label{eq:compat_operators}
+\end{equation}
+For example, its horizontal contribution is
+\begin{equation}
+\frac{1}{h}\left(
+\frac{\phi_{i+1,j}-\phi_{i,j}}{h}
+-\frac{\phi_{i,j}-\phi_{i-1,j}}{h}\right)
+=\frac{\phi_{i+1,j}-2\phi_{i,j}+\phi_{i-1,j}}{h^2}.
+\end{equation}
+Adding the vertical contribution gives the five-point Laplacian in~\eqref{eq:discrete_poisson}. Applying $D_h$ to the velocity correction therefore gives
+\begin{align}
+D_h\vel^{n+1}
+&=D_h\vel^*-\frac{\dt}{\rho}D_hG_h\phi\nonumber\\
+&=D_h\vel^*-\frac{\dt}{\rho}L_h\phi\nonumber\\
+&=D_h\vel^*-\frac{\dt}{\rho}\frac{\rho}{\dt}D_h\vel^*=0.
+\end{align}
+Thus an exact Poisson solve produces a discretely divergence-free velocity.
+
+For an approximate solve, define the residual using the physical Poisson equations, including the boundary contributions:
+\begin{equation}
+r=b-L_h\phi,\qquad b=\frac{\rho}{\dt}D_h\vel^*.
+\end{equation}
+The remaining divergence is then exactly
+\begin{equation}
+\boxed{D_h\vel^{n+1}=\frac{\dt}{\rho}r.}\label{eq:residual}
+\end{equation}
+In particular, $\|D_h\vel^{n+1}\|_\infty=(\dt/\rho)\|r\|_\infty$, apart from floating-point effects. This provides a direct verification criterion for a later implementation. If a matrix row is replaced by a pressure-reference equation, the residual used here refers to the original physical Poisson row, not the reference constraint.
+
+\subsection{Discrete mass conservation}
+\label{sec:mass}
+Summing the horizontal differences in a row produces a telescoping sum:
+\begin{align}
+\sum_{i=1}^{N_x}(u_{i+\half,j}-u_{i-\half,j})
+&=(u_{\frac32,j}-u_{\half,j})
++(u_{\frac52,j}-u_{\frac32,j})+\cdots\nonumber\\
+&=u_{N_x+\half,j}-u_{\half,j}.
+\end{align}
+Every internal face appears twice with opposite signs. Summing both directional contributions gives
+\begin{align}
+\sum_{i,j}(D_h\vel)_{i,j}=\frac{1}{h}\bigg[
+&\sum_j(u_{N_x+\half,j}-u_{\half,j})\nonumber\\
+&+\sum_i(v_{i,N_y+\half}-v_{i,\half})\bigg].
+\end{align}
+If $B$ denotes an individual boundary face, this can be written as
+\begin{equation}
+\boxed{\sum_{i,j}(D_h\vel)_{i,j}
+=\frac{1}{h}\sum_{B\in\partial\Omega}\vel_B\cdot\normal_B.}
+\label{eq:masssum}
+\end{equation}
+
+Multiplication by the cell area gives
+\begin{equation}
+\sum_{i,j}(D_h\vel)_{i,j}h^2
+=\sum_{B\in\partial\Omega}(\vel_B\cdot\normal_B)h.
+\label{eq:fluxsum}
+\end{equation}
+The left side approximates the integral of divergence over the domain, while the
+right side is the outward boundary flux. This is the discrete analogue of
+\begin{equation}
+\int_\Omega\grad\cdot\vel\,d\Omega
+=\int_{\partial\Omega}\vel\cdot\normal\,ds.
+\end{equation}
+Both sides of \eqref{eq:fluxsum} therefore represent the net volume flux out of
+the domain. Since the domain is fixed, completely filled with fluid, and the
+density is constant, the total mass $M=\rho|\Omega|$ cannot change. Mass
+conservation therefore requires the net boundary flux to vanish,
+\begin{equation}
+\sum_{B\in\partial\Omega}(\vel_B\cdot\normal_B)\,h = 0 .
+\end{equation}
+This holds for impermeable cavity walls, or for an open channel when the total
+inflow equals the total outflow. After projection, $D_h\vel^{n+1}=0$ in every
+cell, so by \eqref{eq:fluxsum} the net boundary flux vanishes automatically,
+up to the accuracy of the Poisson solve.
+
+\subsection{Time-step restrictions}
+\label{sec:dt_restrictions}
+Explicit convection advances information using the old-time velocity. A fluid parcel travels approximately $|u|\dt$ horizontally and $|v|\dt$ vertically during one step, leading to restrictions involving $|u|\dt/h$ and $|v|\dt/h$. Explicit diffusion introduces the dimensionless ratio $\nu\dt/h^2$.
+
+For pure diffusion on an equal-spacing two-dimensional grid, the Forward Euler amplification factor is
+\begin{equation}
+A=1-4r\left[\sin^2(\theta_x/2)+\sin^2(\theta_y/2)\right],
+\qquad r=\frac{\nu\dt}{h^2}.
+\end{equation}
+Requiring $|A|\leq1$ for all modes gives $r\leq1/4$, or
+\begin{equation}
+\dt\leq\frac{h^2}{4\nu}.
+\end{equation}
+The pressure correction instead solves an elliptic system over the entire domain at each step. There is no independent explicit pressure time-evolution equation, so the pressure Poisson solve adds no physical CFL restriction. Its algebraic accuracy controls how well incompressibility is enforced.
+
+\subsection{Numerical time-step calculation}
+Equation (8.3) of the project description~\cite{project} specifies
+\begin{equation}
+\dt=C\min\left(\frac{h}{|u|_{\max}},
+\frac{h}{|v|_{\max}},\frac{h^2}{4\nu}\right),\qquad0<C<1.
+\label{eq:dt_rule}
+\end{equation}
+For $|u|_{\max}=2$, $|v|_{\max}=1$, $\nu=0.01$ and $h=0.02$, the three candidate values are listed in Table~\ref{tab:dt}.
+\begin{table}[htbp]
+\centering
+\caption{Candidate time-step limits from the prescribed rule. Values have units of seconds if the input quantities are in SI units.}
+\label{tab:dt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Restriction & Calculation & Value\\
+\midrule
+Horizontal convection & $0.02/2$ & $0.01$\\
+Vertical convection & $0.02/1$ & $0.02$\\
+Diffusion & $0.02^2/(4\times0.01)$ & $0.01$\\
+\bottomrule
+\end{tabular}
+\end{table}
+Applying the minimum and the safety factor gives
+\begin{equation}
+\boxed{\dt=0.01C.}\label{eq:dt_result}
+\end{equation}
+The horizontal convection and diffusion terms are equally restrictive. The limiting value before application of the safety factor is $0.01$. For example, $C=0.5$ gives $\dt=0.005$. Since no particular $C$ is specified, there is no unique selected time step beyond~\eqref{eq:dt_result}. The interpretation of this rule as a stability estimate is discussed below.
+
+
+\clearpage
+\section{Task 7: Implementation and benchmark experiments}
+\label{sec:task7}
+In this section we turn the method from Sections~\ref{sec:method_start}--\ref{sec:algorithm} into a computer program, check that it works, and use it on the three test problems from the project description~\cite{project}. We wrote the code in Python with NumPy and SciPy. We followed the implementation guidance~\cite{guidance}, so our functions have the same names as there. To keep things simple we always use $\rho=1$, no body force ($\force=\mathbf 0$) and square cells ($h_1=h_2=h$). Every run starts with the fluid at rest. All numbers that one might want to change (grid size, viscosity, time step factor, end time and when to stop) are inputs to one function, so they are easy to change.
+
+Table~\ref{tab:code} shows which file does what. One input called \texttt{problem} tells the code if we are solving the cavity, the channel or the backward-facing step.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{What each code file does.}
+\label{tab:code}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+File & Contents\\
+\midrule
+\texttt{mac\_operators.py} & MAC grid, pressure gradient, Laplacian, convection and divergence (Task 7A.1)\\
+\texttt{boundary.py} & Which cells are fluid, the wall and inlet velocities (\texttt{velocity\_BC}) and the ghost values (\texttt{ghost\_values})\\
+\texttt{poisson.py} & The sparse matrix for the pressure correction (Task 7A.2)\\
+\texttt{solver.py} & Time step size, prediction step, projection step and the time loop (Task 7A.3)\\
+\texttt{plotting.py} & Velocities at the cell centres, stream function, fluxes, reattachment length and figures\\
+\texttt{test\_operators.py}, \texttt{test\_poisson.py}, \texttt{verify\_projection.py} & Tests (Tasks 7A.1, 7A.2 and 7A.4)\\
+\texttt{run\_cavity.py}, \texttt{run\_channel.py}, \texttt{run\_backstep.py} & The three test problems (Tasks 7B, 7C and 7D)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Implementation of the projection method}
+\subsubsection{How the data is stored and the operator functions}
+On an $N_x\times N_y$ grid we store four arrays: $p$ and $\phi$ with $N_x\times N_y$ values (one per cell centre), $u$ with $(N_x+1)\times N_y$ values (one per vertical face) and $v$ with $N_x\times(N_y+1)$ values (one per horizontal face). So the first and last column of $u$ are the left and right boundary, and the first and last row of $v$ are the bottom and top boundary. We do not keep ghost values in these arrays. Instead, every time step we build them again from the current velocity with the rule~\eqref{eq:velocity_ghost}. This gives a copy of $u$ with one extra row below and above the domain, and a copy of $v$ with one extra column to the left and right.
+
+We wrote one function for each operator: the pressure gradient~\eqref{eq:gx}--\eqref{eq:gy}, the Laplacian~\eqref{eq:lu}--\eqref{eq:lv}, the convection term~\eqref{eq:nu}--\eqref{eq:nv} and the divergence~\eqref{eq:dh}. Each function only gives values at the points where the formula makes sense. The ones for $u$ give values at the $(N_x-1)\times N_y$ inner $u$-faces, the ones for $v$ at the $N_x\times(N_y-1)$ inner $v$-faces, and the divergence at the $N_x\times N_y$ cell centres.
+
+We tested the functions before putting them together. First we checked that all output arrays have the right size on a small $5\times3$ grid. Then we used smooth functions where we know the exact derivatives, put them on the grid, and compared each operator with the exact answer at the points where the operator gives its values. If an operator used the wrong points (for example half a cell off), the error would not go to zero when the grid gets finer. Table~\ref{tab:ops} shows that the error gets four times smaller every time $h$ is halved. This means all operators are second-order accurate and use the right points. We also checked that the sum of the divergence over all cells, times the cell area, is equal to the flow through the boundary. The difference was $3\times10^{-16}$, which is the discrete divergence theorem~\eqref{eq:fluxsum}.
+
+\begin{table}[htbp]
+\centering
+\caption{Largest error of the operators with $N$ cells per unit length. The order is computed from the two finest grids.}
+\label{tab:ops}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Operator & $N=16$ & $N=32$ & $N=64$ & Order\\
+\midrule
+Divergence & $4.43\times10^{-2}$ & $1.13\times10^{-2}$ & $2.83\times10^{-3}$ & 1.99\\
+Gradient & $5.02\times10^{-3}$ & $1.26\times10^{-3}$ & $3.15\times10^{-4}$ & 2.00\\
+Laplacian & $5.34\times10^{-1}$ & $1.34\times10^{-1}$ & $3.37\times10^{-2}$ & 2.00\\
+Convection & $7.97\times10^{-2}$ & $2.01\times10^{-2}$ & $5.04\times10^{-3}$ & 2.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{The Poisson matrix}
+The equation~\eqref{eq:discrete_poisson} for $\phi$ gets one unknown for each fluid cell. To build the matrix we go through all fluid cells and look at their four neighbours. What we add to the matrix depends on what is on the other side of each face. We get this by putting the ghost values from Section~\ref{sec:discrete_poisson} into the five-point formula. The result is Table~\ref{tab:faces}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{What one cell face adds to the Poisson matrix. Here $h_d=h_1$ for vertical faces and $h_d=h_2$ for horizontal faces.}
+\label{tab:faces}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Face type & Diagonal & Off-diagonal & Right-hand side\\
+\midrule
+Fluid neighbour & $-1/h_d^2$ & $1/h_d^2$ & 0\\
+Wall, inlet or solid neighbour ($\partial_n\phi=0$) & 0 & 0 & 0\\
+Outlet ($\phi=b_B$) & $-2/h_d^2$ & 0 & $-2b_B/h_d^2$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At the outlet, \eqref{eq:dirichlet} says $b_B=p_{\mathrm{out}}-p^n_B$. We pick $p_{\mathrm{out}}=0$ and start with $p=0$. Because $\phi=0$ on the outlet face, the pressure on the outlet face never changes and stays equal to $p_{\mathrm{out}}$. So $b_B=0$ in every step and nothing extra goes into the right-hand side. For the backward-facing step, the cells inside the solid step get no unknown at all. A face between a fluid cell and a solid cell is simply treated like a wall.
+
+In the lid-driven cavity all boundaries are walls, so every face in Table~\ref{tab:faces} is either a fluid neighbour or a Neumann face. Then every row of the matrix adds up to zero, $L_h\mathbf 1=\mathbf 0$. This means that if $\phi$ is a solution, then $\phi+C$ is also a solution for any constant $C$ (see Section~\ref{sec:discrete_poisson}). The constant does not matter for the velocity, because the velocity only uses the gradient and $G_h(\phi+C)=G_h\phi$. But the computer still needs one single answer. So we fix $\phi=0$ in the first cell: we replace its row and column in the matrix by the identity and set its right-hand side to zero. We also zero the column (not only the row) so that the matrix stays symmetric. We need this for the conjugate gradient method in Section~\ref{sec:verify}. This is allowed because the cavity walls let no fluid through, so the right-hand side already adds up to zero, $\sum_{i,j}b_{i,j}=0$, apart from rounding errors.
+
+The matrix only depends on the grid. So we build it once, compute its LU factorization once, and reuse it in every time step. This makes each step fast. To test the solver we used functions $\phi$ where we know the answer. They satisfy $\partial_n\phi=0$ on all Neumann faces (also on the step walls) and $\phi=0$ at the outlet. Table~\ref{tab:poissontest} shows second-order accuracy for all three geometries.
+
+\begin{table}[htbp]
+\centering
+\caption{Largest error of the Poisson solver for test functions with a known answer.}
+\label{tab:poissontest}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Geometry & $N=16$ & $N=32$ & $N=64$ & Order\\
+\midrule
+Cavity (all Neumann) & $3.19\times10^{-3}$ & $8.02\times10^{-4}$ & $2.01\times10^{-4}$ & 2.00\\
+Channel (Dirichlet outlet) & $3.03\times10^{-3}$ & $7.58\times10^{-4}$ & $1.90\times10^{-4}$ & 2.00\\
+Step (solid cells removed) & $1.07\times10^{-2}$ & $2.72\times10^{-3}$ & $6.82\times10^{-4}$ & 2.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{One time step}
+One time step does the same things as the algorithm in Section~\ref{sec:algorithm}:
+\begin{enumerate}[label=(\alph*)]
+\item \emph{Intermediate velocity.} We build the ghost values from $\vel^n$ and compute~\eqref{eq:ustar}--\eqref{eq:vstar} at the inner faces. Then we put in the wall and inlet velocities for time $t_{n+1}$. At an outlet we just copy the neighbouring value, $u^*_{N_x+\half,j}=u^*_{N_x-\half,j}$, which is the zero-gradient condition.
+\item \emph{Pressure correction.} We compute $b=(\rho/\dt)D_h\vel^*$ in the fluid cells and solve~\eqref{eq:discrete_poisson} with the stored LU factorization.
+\item \emph{Velocity correction.} We correct the inner faces with~\eqref{eq:disc_ucorr}--\eqref{eq:disc_vcorr}. At an outlet we also correct the outlet velocity. For this we use the same ghost value as in the matrix, $\phi_{N_x+1,j}=-\phi_{N_x,j}$, which gives
+\begin{equation}
+u^{n+1}_{N_x+\half,j}=u^*_{N_x+\half,j}+\frac{2\dt}{\rho h}\phi_{N_x,j}.
+\label{eq:outlet_corr}
+\end{equation}
+After that we put back the fixed velocities on the walls, the inlet and the step. We do not touch the outlet velocity, because the projection just computed it.
+\item \emph{Pressure update} with~\eqref{eq:disc_pcorr}.
+\end{enumerate}
+The correction uses the same boundary treatment as the Poisson matrix on every face. Because of this, the identity $D_hG_h=L_h$ from~\eqref{eq:compat_operators} is also exactly true in the code.
+
+We compute a new time step in every step, from the current largest velocities. We use the rule from the guidance~\cite{guidance}. It takes the smallest of three limits, one for convection, one for diffusion and one extra limit for convection and diffusion together:
+\begin{equation}
+\dt=C\min\left\{\left(\frac{|u|_{\max}}{h_1}+\frac{|v|_{\max}}{h_2}\right)^{-1},\ \frac{1}{2\nu(h_1^{-2}+h_2^{-2})},\ \frac{2\nu}{|u|_{\max}^2+|v|_{\max}^2}\right\},\qquad C=0.5.
+\label{eq:dt_code}
+\end{equation}
+If a denominator is zero (for example when the fluid is at rest), that limit is skipped. The first limit is the summed CFL condition from Section~\ref{sec:stability}, and the second one is $h^2/(4\nu)$ for square cells. The third one is there because, as we showed in Section~\ref{sec:stability}, Forward Euler with central differences for convection is unstable on its own. With the numbers from Task~6 ($|u|_{\max}=2$, $|v|_{\max}=1$, $\nu=0.01$, $h=0.02$) the three limits are $1/150$, $0.01$ and $0.004$. So this rule gives $\dt=0.004C$, which is smaller than the $\dt=0.01C$ we got from~\eqref{eq:dt_result}. There is no limit coming from the pressure, just as we said in Section~\ref{sec:dt_restrictions}. All our runs with $C=0.5$ were stable.
+
+After every step the code saves some numbers so we can check the run: the largest divergence before and after the projection, the residual of the Poisson equation, the mass error $E_{\mathrm{mass}}=|Q_{\mathrm{out}}-Q_{\mathrm{in}}|/|Q_{\mathrm{in}}|$, and a number that tells us how much the flow is still changing,
+\begin{equation}
+E_{\mathrm{steady}}=\frac{L_{\mathrm{ref}}}{\dt\,U_{\mathrm{ref}}^2}
+\max\left(\|u^{n+1}-u^n\|_\infty,\ \|v^{n+1}-v^n\|_\infty\right).
+\label{eq:esteady}
+\end{equation}
+Here $L_{\mathrm{ref}}=H$, and $U_{\mathrm{ref}}$ is the lid speed or the largest inlet velocity. When $E_{\mathrm{steady}}$ is smaller than a chosen tolerance, we say the flow is steady and stop the run.
+
+\subsubsection{Checking the projection on a small grid}
+\label{sec:verify}
+We used the lid-driven cavity at $\mathrm{Re}=250$ on a small $16\times16$ grid. First we took 50 normal steps from rest, so that there is some real flow. Then we did one more prediction step and projected it in two ways. The first way uses the exact LU solver. The second way uses the conjugate gradient (CG) method, which is an iterative solver, and we stopped it early at different tolerances between $10^{-1}$ and $10^{-12}$. This gives us Poisson solutions with different accuracy on purpose. We computed the residual $r=b-L_h\phi$ with the original Neumann Poisson equations, not with the row we changed to fix $\phi=0$. This is what we said is needed in Section~\ref{sec:incompressibility}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Lid-driven cavity, $16\times16$, $\dt=7.61\times10^{-3}$: divergence before and after the projection, and the Poisson residual.}
+\label{tab:verify}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Poisson solver & $\|D_h\vel^*\|_\infty$ & $\|D_h\vel^{n+1}\|_\infty$ & $\|r\|_\infty$ & $(\dt/\rho)\|r\|_\infty$\\
+\midrule
+LU (direct) & $3.23\times10^{-3}$ & $1.50\times10^{-15}$ & $2.91\times10^{-14}$ & $2.21\times10^{-16}$\\
+CG, tol.\ $10^{-1}$ & $3.23\times10^{-3}$ & $1.39\times10^{-4}$ & $1.83\times10^{-2}$ & $1.39\times10^{-4}$\\
+CG, tol.\ $10^{-2}$ & $3.23\times10^{-3}$ & $5.92\times10^{-5}$ & $7.77\times10^{-3}$ & $5.92\times10^{-5}$\\
+CG, tol.\ $10^{-4}$ & $3.23\times10^{-3}$ & $6.44\times10^{-8}$ & $8.46\times10^{-6}$ & $6.44\times10^{-8}$\\
+CG, tol.\ $10^{-6}$ & $3.23\times10^{-3}$ & $6.29\times10^{-10}$ & $8.27\times10^{-8}$ & $6.29\times10^{-10}$\\
+CG, tol.\ $10^{-8}$ & $3.23\times10^{-3}$ & $5.28\times10^{-12}$ & $6.93\times10^{-10}$ & $5.28\times10^{-12}$\\
+CG, tol.\ $10^{-10}$ & $3.23\times10^{-3}$ & $5.23\times10^{-14}$ & $6.87\times10^{-12}$ & $5.23\times10^{-14}$\\
+CG, tol.\ $10^{-12}$ & $3.23\times10^{-3}$ & $1.33\times10^{-15}$ & $7.96\times10^{-14}$ & $6.06\times10^{-16}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:verify} shows the results. Before the projection the divergence is about $3\times10^{-3}$. With the exact solver it goes down to $10^{-15}$, which is just rounding error. With CG, the divergence that is left is equal to $(\dt/\rho)\|r\|_\infty$ in three or four digits, until we reach rounding error at about $10^{-15}$. This is exactly the formula~\eqref{eq:residual}: since $D_hG_h=L_h$, the divergence left after the projection is just the Poisson residual times $\dt/\rho$. So how well we solve the Poisson equation decides how divergence-free the velocity is. If the residual is ten times smaller, the divergence that is left is also ten times smaller. In all the test problems below we use the exact solver. There the divergence after the projection was at most $3\times10^{-12}$ in the first steps and about $10^{-15}$--$10^{-14}$ after that (Figure~\ref{fig:cavity_div}).
+
+\FloatBarrier
+\subsection{Benchmark I: lid-driven cavity}
+\subsubsection{Boundary conditions and corners}
+All velocities that point into the walls are zero: $u_{\half,j}=u_{N_x+\half,j}=0$ and $v_{i,\half}=v_{i,N_y+\half}=0$. The velocities along the walls are set with ghost values from~\eqref{eq:velocity_ghost}:
+\begin{equation}
+u_{i+\half,0}=-u_{i+\half,1},\quad
+u_{i+\half,N_y+1}=2U-u_{i+\half,N_y},\quad
+v_{0,j+\half}=-v_{1,j+\half},\quad
+v_{N_x+1,j+\half}=-v_{N_x,j+\half}.
+\end{equation}
+For the pressure correction we use $\partial_n\phi=0$ on all walls (Table~\ref{tab:bc}) and fix $\phi$ in one cell.
+
+In the two top corners the moving lid ($u=1$) meets the side walls that do not move ($u=0$), so the velocity jumps there. On the MAC grid we never have to put this jump on one single point. The $u$-values at the corners, $u_{\half,N_y}$ and $u_{N_x+\half,N_y}$, belong to the side walls. They are velocities into the side walls, so they just stay zero. The lid speed only comes in through the ghost values above the inner faces $i=1,\dots,N_x-1$. So we do not need to do anything special at the corners. The jump just gets spread over one cell. This gives big gradients close to the corners, so the error is a bit larger there.
+
+\subsubsection{What the flow looks like}
+We ran the cavity with $U=1$ and $\nu=0.004$, which is $\mathrm{Re}=250$, on three grids: $32\times32$, $64\times64$ and $128\times128$. Figures~\ref{fig:cavity_stream_32}--\ref{fig:cavity_speed_128} show the streamlines, and the velocity arrows on top of the speed $|\vel|=\sqrt{u^2+v^2}$. For these plots we first average $u$ and $v$ to the cell centres. We draw the streamlines as contour lines of the stream function $\psi$, where $u=\partial_y\psi$ and $\psi=0$ on the bottom wall. Contour lines of $\psi$ are exactly the streamlines. We add a few very small contour levels so that the weak vortices in the corners can be seen. The centre of a vortex is where $\psi$ has a minimum or maximum, and Table~\ref{tab:vortex} lists them.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Vortex centres $(x,y)$ and the value of $\psi$ there, at steady state, $\mathrm{Re}=250$.}
+\label{tab:vortex}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Grid & Main vortex & Bottom-left vortex & Bottom-right vortex\\
+\midrule
+$32\times32$ & $(0.594,0.656)$, $-1.03\times10^{-1}$ & $(0.062,0.031)$, $8.4\times10^{-6}$ & $(0.906,0.125)$, $2.8\times10^{-4}$\\
+$64\times64$ & $(0.578,0.641)$, $-1.09\times10^{-1}$ & $(0.047,0.031)$, $5.5\times10^{-6}$ & $(0.906,0.125)$, $2.6\times10^{-4}$\\
+$128\times128$ & $(0.586,0.641)$, $-1.10\times10^{-1}$ & $(0.039,0.039)$, $4.8\times10^{-6}$ & $(0.898,0.117)$, $2.6\times10^{-4}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The moving lid drags the fluid along and makes one big vortex that turns clockwise. Its centre is not in the middle of the box but a bit higher and a bit to the right, so towards the lid and in the direction the lid moves. The fluid moves fastest in a thin layer just under the lid and along the right wall, where it turns and goes down. In the middle of the vortex the fluid moves slowly. In both bottom corners there is a small extra vortex that turns the other way (counter-clockwise). The one in the bottom-right corner is easy to see and is about fifty times stronger than the one in the bottom-left corner. There is no vortex in the top-left corner at this Reynolds number. On the two finest grids the vortex centres move by less than one cell.
+
+\subsubsection{Steady state, grid size and time step}
+We say the flow is steady when $E_{\mathrm{steady}}<10^{-5}$ in~\eqref{eq:esteady}. In words: the velocity changes by less than $10^{-5}$ per unit of time. All three grids got there at about $t\approx34$ (after 9567, 10528 and 17684 steps).
+
+Because $N_x$ and $N_y$ are even, the line $x=0.5$ goes exactly through $u$-faces and the line $y=0.5$ goes exactly through $v$-faces. So we can read $u(0.5,y)$ and $v(x,0.5)$ directly from the arrays, without interpolation. Figure~\ref{fig:cavity_centre} shows them on the three grids. The coarsest grid does not reach the highest and lowest velocities, but the two finer grids are almost on top of each other. The largest difference between the profiles is $3.36\times10^{-2}$ between the $32^2$ and $64^2$ grids, and $8.15\times10^{-3}$ between the $64^2$ and $128^2$ grids. This is $4.1$ times smaller, which is what we expect for a second-order method.
+
+To see what the time step does, we ran the $64\times64$ grid again with half the time step ($C=0.25$ instead of $0.5$). The steady profiles only changed by $2.4\times10^{-8}$, which is about as small as our stopping tolerance. This makes sense: when the flow is steady, nothing changes any more, so $\vel^*=\vel^n=\vel^{n+1}$ and $\phi=0$, and $\dt$ is no longer in the equations. Because the prediction step uses the old pressure $p^n$, the time step only changes how we get to the steady state and whether the run is stable, not the final answer. So the error that is left comes from the grid, not from the time step.
+
+At steady state the largest divergence was $2.9\times10^{-15}$, $6.6\times10^{-15}$ and $1.4\times10^{-14}$ on the three grids, and the largest Poisson residual in the runs was at most $4\times10^{-11}$. Figure~\ref{fig:cavity_div} shows the divergence in every step. In the first step the predicted velocity has a divergence of $16$, because the lid starts moving all at once. Later it is about $10^{-3}$--$10^{-8}$. The projection brings it down to at most $2\times10^{-13}$ in the first step and to rounding error after that.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_streamlines_32.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $32\times32$: streamlines.}
+\label{fig:cavity_stream_32}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_speed_32.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $32\times32$: velocity arrows on top of the speed.}
+\label{fig:cavity_speed_32}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_streamlines_64.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $64\times64$: streamlines.}
+\label{fig:cavity_stream_64}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_speed_64.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $64\times64$: velocity arrows on top of the speed.}
+\label{fig:cavity_speed_64}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_streamlines_128.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $128\times128$: streamlines.}
+\label{fig:cavity_stream_128}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/cavity_speed_128.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$, $128\times128$: velocity arrows on top of the speed.}
+\label{fig:cavity_speed_128}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/cavity_centrelines.png}
+\caption{Lid-driven cavity, $\mathrm{Re}=250$: velocities $u(0.5,y)$ and $v(x,0.5)$ along the centre lines on three grids.}
+\label{fig:cavity_centre}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/cavity_divergence_64.png}
+\caption{Lid-driven cavity, $64\times64$: largest divergence before and after the projection in every time step.}
+\label{fig:cavity_div}
+\end{figure}
+
+\FloatBarrier
+\subsection{Benchmark II: channel flow}
+\subsubsection{Exact solution when the flow is steady}
+When the channel flow is steady and fully developed, the velocity profile is the same at every $x$, so $\partial_x u=\partial_x v=0$. Then the continuity equation~\eqref{eq:incompressible} gives $\partial_y v=0$. This means $v$ is the same everywhere across the channel, and since $v=0$ at the walls, $v=0$ everywhere. So the velocity looks like $\vel=(u(y),0)$. We put this into~\eqref{eq:momentum} with $\force=\mathbf 0$. The convection term disappears, because $u\,\partial_x u+v\,\partial_y u=u\cdot0+0=0$. The $y$-equation becomes $\partial_y p=0$, so the pressure only depends on $x$, $p=p(x)$. The $x$-equation becomes
+\begin{equation}
+\nu\frac{d^2u}{dy^2}=\frac{1}{\rho}\frac{dp}{dx}.
+\end{equation}
+The left side only depends on $y$ and the right side only on $x$. The only way they can be equal everywhere is if both are the same constant. Integrating twice in $y$ gives $u=\frac{1}{2\rho\nu}\frac{dp}{dx}y^2+c_1y+c_2$. With $u(0)=0$ and $u(H)=0$ we get
+\begin{equation}
+u(y)=-\frac{1}{2\rho\nu}\frac{dp}{dx}\,y(H-y),\qquad v=0.
+\end{equation}
+This is the plane Poiseuille flow. Our inlet profile is $u(0,y)=4U_{\max}\frac{y}{H}\left(1-\frac{y}{H}\right)=\frac{4U_{\max}}{H^2}y(H-y)$. Comparing the two gives
+\begin{equation}
+\boxed{\frac{dp}{dx}=-\frac{8\rho\nu U_{\max}}{H^2},\qquad
+p(x)=p_{\mathrm{out}}+\frac{8\rho\nu U_{\max}}{H^2}(L-x).}
+\end{equation}
+The amount of fluid that comes in per unit depth is
+\begin{equation}
+\boxed{Q_{\mathrm{in}}=\int_0^H 4U_{\max}\frac{y}{H}\left(1-\frac{y}{H}\right)dy
+=4U_{\max}H\left(\frac12-\frac13\right)=\frac23U_{\max}H.}
+\end{equation}
+No fluid can go through the walls and the fluid cannot be compressed, so the same amount must go out: $Q_{\mathrm{out}}=Q_{\mathrm{in}}$, see~\eqref{eq:fluxsum}. With $L=4$, $H=1$, $U_{\max}=1$, $\nu=0.01$ and $\rho=1$ we get $dp/dx=-0.08$ and $Q_{\mathrm{in}}=Q_{\mathrm{out}}=2/3$.
+
+\subsubsection{Boundary conditions and what the flow looks like}
+At the inlet we set the parabola at the faces $u_{\half,j}$, and $v=0$ with the ghost values $v_{0,j+\half}=-v_{1,j+\half}$. The top and bottom walls are done like in the cavity, but with $U=0$. At the outlet we use $\partial_x v=0$ by copying, $v_{N_x+1,j+\half}=v_{N_x,j+\half}$. We also use $\partial_x u=0$, but only in the prediction step. For the pressure correction we use $\partial_n\phi=0$ at the inlet and the walls, and $\phi=0$ at the outlet. After that the outlet velocity is corrected with~\eqref{eq:outlet_corr}, so it is free to change during the projection. At the start the velocity is zero inside the channel and only the inlet profile is set. The first projection makes this field divergence-free, and then the flow slowly turns into the Poiseuille profile. We stopped when $E_{\mathrm{steady}}<10^{-8}$, which happened at about $t\approx7$--$10$. We used this very strict tolerance so that the error from not being completely steady is much smaller than the error from the grid.
+
+Figures~\ref{fig:channel_stream} and~\ref{fig:channel_speed} show the steady flow on a $128\times32$ grid. The streamlines are straight and parallel, the speed only changes across the channel, and there are no vortices. This is very different from the cavity. The channel is open: fluid comes in on the left, goes out on the right, and is pushed through by a pressure that goes down along the channel. The cavity is closed: no fluid comes in or goes out, and the only thing that moves the fluid is the lid dragging it. In the channel every bit of fluid passes through once, but in the cavity the fluid goes round and round the main vortex. Also, the channel flow is the same at every $x$ and we know the exact answer, while the cavity flow is really two-dimensional and has extra vortices in the corners.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/channel_streamlines.png}
+\caption{Channel flow, $128\times32$: streamlines.}
+\label{fig:channel_stream}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/channel_speed.png}
+\caption{Channel flow, $128\times32$: velocity arrows on top of the speed.}
+\label{fig:channel_speed}
+\end{figure}
+
+\subsubsection{Comparison with the exact solution and conservation of mass}
+Table~\ref{tab:channel} compares the steady solution with the exact solution on four grids. We compute the velocity error at all $u$-points, both as the largest error and in the discrete $L^2$ norm $\bigl(h^2\sum e^2\bigr)^{1/2}$. Both get about four times smaller each time the grid is refined. The order between two grids is $1.64$, $1.84$, $1.93$ for the largest error and $1.89$, $1.97$, $1.99$ for the $L^2$ error, so it goes to two (Figure~\ref{fig:channel_err}). Figure~\ref{fig:channel_prof} shows that even on the coarsest grid the computed values at $x=0.5$, $2$ and $4$ lie on the exact parabola. The error is about the same everywhere along the channel, so it does not come from the outlet. It mostly comes from the wall ghost values~\eqref{eq:velocity_ghost}, which are second order and not exact for a parabola.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Channel flow at steady state: fluxes, mass error, divergence and errors compared with the exact Poiseuille solution.}
+\label{tab:channel}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Grid & $Q_{\mathrm{in}}$ & $Q_{\mathrm{out}}$ & $E_{\mathrm{mass}}$ & $\|D_h\vel\|_\infty$ & max err.\ $u$ & $L^2$ err.\ $u$ & max err.\ $p$\\
+\midrule
+$32\times8$ & 0.671875 & 0.671875 & 0 & $8.7\times10^{-16}$ & $9.88\times10^{-3}$ & $1.14\times10^{-2}$ & $1.35\times10^{-2}$\\
+$64\times16$ & 0.667969 & 0.667969 & 0 & $1.8\times10^{-15}$ & $3.17\times10^{-3}$ & $3.06\times10^{-3}$ & $4.36\times10^{-3}$\\
+$128\times32$ & 0.666992 & 0.666992 & 0 & $3.4\times10^{-15}$ & $8.84\times10^{-4}$ & $7.79\times10^{-4}$ & $1.48\times10^{-3}$\\
+$256\times64$ & 0.666748 & 0.666748 & 0 & $7.1\times10^{-15}$ & $2.33\times10^{-4}$ & $1.96\times10^{-4}$ & $5.53\times10^{-4}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We compute the fluxes as $Q_{\mathrm{in}}=h\sum_j u_{\half,j}$ and $Q_{\mathrm{out}}=h\sum_j u_{N_x+\half,j}$. The inlet flux is a little bit bigger than $2/3$. This is because the sum is the midpoint rule for the integral of the inlet parabola $f(y)$, and the midpoint rule has the error $-\frac{h^2}{24}\bigl(f'(H)-f'(0)\bigr)=h^2/3$. This gives exactly the numbers in the table. The outflow is equal to the inflow in all digits, $E_{\mathrm{mass}}=0$ up to rounding, and the largest divergence is about $10^{-15}$. So mass is conserved, just as we showed in Section~\ref{sec:mass}: the projection makes every cell divergence-free, and then the sum~\eqref{eq:fluxsum} forces the outflow to be equal to the inflow. The pressure also gets closer and closer to the exact straight line. On the $64\times16$ grid the pressure gradient in the middle of the channel is $-0.0794$, and the exact value is $-0.08$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/channel_profiles.png}
+\caption{Channel flow, $32\times8$: computed velocity at three places along the channel, and the exact Poiseuille profile.}
+\label{fig:channel_prof}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/channel_error.png}
+\caption{Channel flow: error in $u$ compared with the Poiseuille solution, for different $h$.}
+\label{fig:channel_err}
+\end{figure}
+
+\subsubsection{What the outlet condition does}
+With the parabola at the inlet, the flow is already fully developed everywhere. So the outlet conditions $\partial_x u=\partial_x v=0$ and $p=p_{\mathrm{out}}$ are exactly right. Because of this, making the channel shorter ($L=1$ or $L=2$) changes the answer by at most $1.4\times10^{-4}$ (with 16 cells per unit length). This test cannot show any problem with the outlet. So we tried a flow that is still changing. We used a flat inlet profile, $u=\tfrac23U_{\max}$. It brings in the same amount of fluid, but it has to change into the parabola along the channel. We compared channels with $L=0.5$, $1$, $2$ and $4$ with a long channel with $L=8$ (Table~\ref{tab:outlet} and Figure~\ref{fig:channel_out}).
+
+\begin{table}[htbp]
+\centering
+\caption{Flat inlet profile: largest difference in $u$ from the long channel ($L=8$), in the middle of the channel and at the outlet.}
+\label{tab:outlet}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Channel length & at $x=L/2$ & at $x=L$\\
+\midrule
+$L=0.5$ & $1.1\times10^{-2}$ & $7.0\times10^{-2}$\\
+$L=1$ & $1.2\times10^{-3}$ & $2.5\times10^{-2}$\\
+$L=2$ & $1.4\times10^{-5}$ & $6.8\times10^{-3}$\\
+$L=4$ & $2.9\times10^{-9}$ & $7.3\times10^{-4}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A short channel stops the flow from developing. Just before the outlet the velocity in the middle goes flat instead of growing further, like it does in the long channel. The error is biggest at the outlet and gets small very quickly as we go upstream. The reason is this: a real open end has no boundary condition, the fluid just keeps flowing. When we set a fixed pressure and zero velocity gradients, we pretend that the flow has already stopped changing and that the pressure is the same across the whole outlet. That is only true when the flow is fully developed, far away from anything that disturbs it. If we put the outlet where the flow is still changing, the boundary condition is wrong and it messes up the solution before the outlet. So the zero-gradient condition is only an approximation, and the outlet has to be far enough downstream. The outlet treatment does not break mass conservation, though, because the zero gradient is only used in the prediction step and the projection corrects the outlet velocity. Mass was conserved exactly in all runs.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/channel_outlet.png}
+\caption{Flat inlet profile: velocity in the middle of the channel for channels of different length, compared with a long channel.}
+\label{fig:channel_out}
+\end{figure}
+
+\FloatBarrier
+\subsection{Benchmark III: backward-facing step}
+\subsubsection{Geometry and boundary conditions}
+The domain is $(0,6)\times(0,1)$ with the step $[0,1]\times[0,0.5]$ cut out. We use $N$ cells per unit length with $N$ even. Then $I_s=L_s/h=N$ and $J_s=H_s/h=N/2$ are whole numbers, so the edges of the step lie exactly on cell faces. The pressure cells with $1\leq i\leq I_s$ and $1\leq j\leq J_s$ are inside the solid, and we leave them out of the Poisson system. A face between a fluid cell and a solid cell is treated like a wall, with $\partial_n\phi=0$ (Table~\ref{tab:faces}). For example, at the vertical step wall the ghost value $\phi_{I_s,j}=\phi_{I_s+1,j}$ is not an unknown in the system, it just makes that term drop out.
+
+The velocities on the step are set like this:
+\begin{itemize}
+\item \emph{Top of the step, $y=H_s$:} the velocity into the wall is set to zero, $v_{i,J_s+\half}=0$ for $i=1,\dots,I_s$. For $u=0$ along the wall we use the row of $u$-values just under the wall (inside the solid) as ghost values, $u_{i+\half,J_s}=-u_{i+\half,J_s+1}$ for $i=1,\dots,I_s-1$.
+\item \emph{Side of the step, $x=L_s$:} $u_{I_s+\half,j}=0$ for $j=1,\dots,J_s$, and $v_{I_s,j+\half}=-v_{I_s+1,j+\half}$ for $j=1,\dots,J_s-1$.
+\item \emph{Inside the step:} all other velocities are set to zero after the prediction and after the correction. So in practice we never solve the momentum equation inside the step.
+\item \emph{The corner:} the Laplacian at the face $u_{I_s+\half,J_s+1}$, just above the corner of the step, uses $u_{I_s+\half,J_s}$. This value lies on the side wall of the step and is exactly zero, so it is a real wall value and not a ghost. In the same way, $v_{I_s+1,J_s+\half}$ uses $v_{I_s,J_s+\half}=0$ on the top of the step. So near the corner the formulas automatically use the correct wall values, and we do not need anything extra.
+\end{itemize}
+The inlet is the part $x=0$, $H_s<y<H$, where we set the parabola~(9.1) from the project description. The top and bottom walls are done like in the channel.
+
+At the open outlet we do something different from a wall. At a wall the velocity into the wall is fixed, the correction has $\partial_n\phi=0$, and the projection never changes that velocity. At the outlet we fix the pressure instead ($\phi=0$). The zero-gradient condition only gives a first guess for the prediction step, and the real outlet velocity~\eqref{eq:outlet_corr} comes out of the projection, so that the outflow equals the inflow. If we fixed it like at a wall, the velocity would in general not be divergence-free.
+
+\subsubsection{The flow at different Reynolds numbers}
+We define the Reynolds number with the largest inlet velocity and the height of the step:
+\begin{equation}
+\mathrm{Re}=\frac{U_{\mathrm{ref}}L_{\mathrm{ref}}}{\nu},\qquad U_{\mathrm{ref}}=U_{\max}=1,\quad L_{\mathrm{ref}}=H_s=0.5.
+\end{equation}
+So $\nu=0.01$, $0.005$ and $0.0025$ give $\mathrm{Re}=50$, $100$ and $200$. We used a $192\times32$ grid and ran until $E_{\mathrm{steady}}<10^{-6}$. Figures~\ref{fig:step_stream_50}--\ref{fig:step_speed_200} show the streamlines and the speed. We added extra contour levels between $\min\psi$ and zero so that the region where the fluid goes round can be seen.
+
+The flow comes off the wall at the corner of the step. Behind the step there is a region where the fluid turns round (a recirculation region): it goes round clockwise between the main stream and the bottom wall, and close to the bottom wall it flows slowly backwards. The main stream slowly spreads out to the full height of the channel, and further downstream it looks more and more like a Poiseuille profile. The point where the velocity close to the bottom wall changes sign is the reattachment point. When the Reynolds number gets bigger, the recirculation region gets longer. The reattachment length grows roughly in proportion to $\mathrm{Re}$ (Table~\ref{tab:step_re}). It also takes longer before the flow is steady, because there is less viscosity to damp the flow. At these Reynolds numbers we did not find a second recirculation region at the top wall; the velocity close to the top wall stayed positive.
+
+\begin{table}[htbp]
+\centering
+\caption{Backward-facing step, $192\times32$: reattachment length $L_r$, time until steady state, and mass and divergence checks.}
+\label{tab:step_re}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$\mathrm{Re}$ & $L_r$ & $L_r/H_s$ & Steady at $t$ & $E_{\mathrm{mass}}$ & $\|D_h\vel\|_\infty$\\
+\midrule
+50 & 1.044 & 2.09 & 27.4 & 0 & $3.6\times10^{-15}$\\
+100 & 1.798 & 3.60 & 55.9 & 0 & $3.6\times10^{-15}$\\
+200 & 3.090 & 6.18 & 147.5 & 0 & $3.6\times10^{-15}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_streamlines_Re50.png}
+\caption{Backward-facing step, $\mathrm{Re}=50$: streamlines.}
+\label{fig:step_stream_50}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_speed_Re50.png}
+\caption{Backward-facing step, $\mathrm{Re}=50$: velocity arrows on top of the speed.}
+\label{fig:step_speed_50}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_streamlines_Re100.png}
+\caption{Backward-facing step, $\mathrm{Re}=100$: streamlines.}
+\label{fig:step_stream_100}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_speed_Re100.png}
+\caption{Backward-facing step, $\mathrm{Re}=100$: velocity arrows on top of the speed.}
+\label{fig:step_speed_100}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_streamlines_Re200.png}
+\caption{Backward-facing step, $\mathrm{Re}=200$: streamlines.}
+\label{fig:step_stream_200}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/backstep_speed_Re200.png}
+\caption{Backward-facing step, $\mathrm{Re}=200$: velocity arrows on top of the speed.}
+\label{fig:step_speed_200}
+\end{figure}
+
+\FloatBarrier
+\subsubsection{Mass, where to put the outlet, and the reattachment length}
+In all runs the inflow and the outflow are the same in all printed digits, for example $Q_{\mathrm{in}}=Q_{\mathrm{out}}=0.333984$ on the $192\times32$ grid. The mass error is zero up to rounding. The largest divergence after the projection is $3\times10^{-12}$ in the first step and below $10^{-14}$ from the third step on (Figure~\ref{fig:step_div}). Like in the channel, $Q_{\mathrm{in}}$ is a little different from the exact value $\tfrac23U_{\max}H_{\mathrm{in}}=1/3$ because of the midpoint rule. So mass is conserved up to rounding error, which is much smaller than the error from the grid.
+
+To find the reattachment point we look at the horizontal velocity in the first row of $u$-faces above the bottom wall, at $y=h/2$. Behind the step we look for two neighbouring values where the first is negative, $u_a<0$, and the next is positive, $u_b>0$. Then we draw a straight line between them to find where $u=0$:
+\begin{equation}
+x_r=x_a-\frac{u_a}{u_b-u_a}(x_b-x_a),\qquad L_r=x_r-L_s.
+\end{equation}
+
+To see where the outlet should be, we ran $\mathrm{Re}=100$ again with different lengths $L$, keeping the step and the inlet the same (Table~\ref{tab:step_outlet}). For $L=4$, $6$ and $10$ the reattachment length is the same in three decimals, and the velocity at $x=2.5$ changes by less than $3\times10^{-5}$. But for $L=3$ the recirculation region, which should end at about $x\approx2.8$, reaches the outlet. Then fluid flows back into the domain through the lower part of the outlet, there is no reattachment point inside the domain, and the solution further upstream changes by $6\times10^{-2}$. This is the same problem with the outlet condition that we saw in the channel: it only works when the fluid leaving the domain flows smoothly and in one direction.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Backward-facing step, $\mathrm{Re}=100$, 32 cells per unit length: what happens when we move the outlet.}
+\label{tab:step_outlet}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Domain length & $L_r$ & $\max|u-u_{L=10}|$ at $x=2.5$ & $\min u$ at outlet\\
+\midrule
+$L=3$ & -- & $6.1\times10^{-2}$ & $-6.3\times10^{-3}$\\
+$L=4$ & 1.798 & $2.7\times10^{-5}$ & $2.1\times10^{-2}$\\
+$L=6$ & 1.798 & $2.6\times10^{-6}$ & $3.0\times10^{-2}$\\
+$L=10$ & 1.798 & 0 & $3.1\times10^{-2}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We also checked how the reattachment length depends on the grid, at $\mathrm{Re}=100$ and $L=6$. The grids $96\times16$, $192\times32$ and $384\times64$ give $L_r=1.769$, $1.798$ and $1.810$. So it converges, but the changes ($0.028$ and then $0.012$) only get about $2.4$ times smaller, not four times. This is slower than second order. We think this is because of the sharp corner of the step, where the solution is not smooth.
+
+This way of finding the reattachment length has some limits. It uses the velocity half a cell above the wall, not on the wall itself. Where the sign changes is only found with a straight line between two faces that are a distance $h$ apart. It depends on the grid, as we saw above, and on how we treat the wall, because the velocity in the first row is connected to the wall through the ghost values~\eqref{eq:velocity_ghost}. Finally, it only makes sense when the flow is steady and when the outlet is far enough away from the recirculation region.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{figures/backstep_divergence.png}
+\caption{Backward-facing step, $\mathrm{Re}=100$: largest divergence before and after the projection in every time step.}
+\label{fig:step_div}
+\end{figure}
+\FloatBarrier
+
+\clearpage
+\section{Task 8: Higher-order projection methods}
+\label{sec:task8}
+The Forward Euler method used above is first order in time and treats convection and diffusion explicitly. Higher-order projection methods can improve temporal accuracy or relax stability restrictions. The approaches below overlap: Crank--Nicolson diffusion combined with explicit convection is also a semi-implicit method.
+
+\subsection{Crank--Nicolson projection methods}
+Crank--Nicolson approximates the change over a time step using the average of the old and new rates. For an equation $w_t=F(w)$, it gives
+\begin{equation}
+\frac{w^{n+1}-w^n}{\dt}=\frac12\bigl(F(w^n)+F(w^{n+1})\bigr).
+\end{equation}
+A common momentum predictor applies this averaging to diffusion, using $\nu L_h(\vel^*+\vel^n)/2$, while approximating convection explicitly to second order. For constant time steps, Adams--Bashforth uses $3N^n/2-N^{n-1}/2$, where $N^n$ denotes the discrete convection term. This combination is discussed by Br\"uger et al.~\cite{bruger}.
+
+The unknown predicted velocity appears in the diffusion term, requiring linear systems with operators of the form $I-\nu\dt L_h/2$, in addition to the pressure Poisson solve. Treating convection implicitly as well would require nonlinear solves or linearization. With consistent pressure coupling and boundary treatment, second-order temporal accuracy is attainable. Implicit diffusion removes its explicit time-step limit, but explicit convection still imposes a stability restriction. Crank--Nicolson is useful when second-order accuracy and implicit diffusion are desired. Large time steps can still reduce accuracy and leave poorly damped oscillations.
+
+\subsection{Runge--Kutta projection methods}
+Runge--Kutta methods evaluate the momentum terms at several intermediate stages within each time step. A projection can correct each provisional stage velocity before it is used to evaluate the next stage. This matters because a nonzero stage divergence can affect subsequent convection calculations and reduce the intended accuracy. Kampanis and Ekaterinaris~\cite{kampanis} use fourth-order Runge--Kutta integration with pressure corrections at intermediate and final updates.
+
+Depending on the chosen scheme, second-, third- or fourth-order time accuracy can be obtained, provided the pressure and boundary treatments preserve that order. The main cost is repeated momentum evaluation and potentially several pressure Poisson solves per step. Explicit Runge--Kutta methods retain convection and diffusion stability restrictions, with limits determined by their stability regions. They are attractive for resolving unsteady flows accurately when explicit time steps are affordable. Their implementation requires stage storage and careful enforcement of boundary data and incompressibility at the appropriate stage times.
+
+\newpage
+\subsection{Semi-implicit projection methods}
+Semi-implicit methods commonly keep nonlinear convection explicit while treating linear diffusion implicitly. For example, an explicit-convection, backward-Euler-diffusion predictor satisfies
+\begin{equation}
+(I-\nu\dt L_h)\vel^*
+=\vel^n-\dt N^n-\frac{\dt}{\rho}G_hp^n+\dt\force^n.
+\end{equation}
+This first-order example requires a linear solve for each velocity component, followed by the pressure projection. Suitable second-order variants use Crank--Nicolson or other implicit integration with matching explicit approximations. Br\"uger et al.~\cite{bruger} study second-order semi-implicit integration with a more elaborate coupled velocity--pressure solution.
+
+For a diffusion mode $w_t=-aw$, $a\geq0$, backward Euler has amplification factor $(1+a\dt)^{-1}$, whose magnitude is at most one for every positive $\dt$. This illustrates why implicit diffusion avoids the Forward Euler restriction $\dt\leq h^2/(4\nu)$. Explicit convection and accuracy requirements still limit usable time steps. The extra linear solves can be worthwhile on fine grids or at large viscosity, where the explicit diffusion limit would be particularly small. Semi-implicit treatment alone does not determine the temporal order.
+
+\subsection{Comparison and choice of method}
+Table~\ref{tab:higherorder} compares common versions. Crank--Nicolson offers second-order accuracy with implicit diffusion; explicit Runge--Kutta is useful for higher temporal accuracy in unsteady flows; semi-implicit treatment is especially valuable when diffusion controls the explicit time step. These are practical choices rather than mutually exclusive categories.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Typical properties; the precise order and cost depend on the complete projection formulation.}
+\label{tab:higherorder}
+\begin{tabularx}{\textwidth}{@{}p{2.8cm}p{2cm}XX@{}}
+\toprule
+Method & Time order & Stability restrictions & Work per step\\
+\midrule
+Crank--Nicolson with explicit convection & Second & Convection remains; no explicit diffusion limit & Velocity linear solves and pressure solve\\
+\addlinespace
+Explicit Runge--Kutta projection & Scheme-dependent; often 2--4 & Convection and diffusion & Multiple stage evaluations and pressure corrections\\
+\addlinespace
+Semi-implicit projection & Scheme-dependent; often 1--2 & Convection remains; implicit diffusion removes its explicit limit & Velocity linear solves and pressure solve\\
+\bottomrule
+\end{tabularx}
+\end{table}
+Crank--Nicolson and semi-implicit predictors require additional matrix assembly and linear solvers. Runge--Kutta instead adds stage bookkeeping and repeated pressure corrections. All require more care than Forward Euler. Higher-order time integration alone does not guarantee the same order for the full velocity--pressure solution: splitting and boundary errors must also be controlled, as reviewed by Guermond, Minev and Shen~\cite{guermond}. These methods improve the temporal treatment; retaining the present spatial stencils still limits interior spatial accuracy to second order.
+
+\clearpage
+\section{Discussion}
+\subsection{Pressure coupling and boundary consistency}
+The derivations show that pressure is essential to the incompressibility constraint. The explicit predictor can produce local volume imbalances; the correction removes them by solving a Poisson equation. On the MAC grid, the identity $D_hG_h=L_h$ makes this cancellation exact at the discrete level when the Poisson problem is solved exactly.
+
+Boundary conditions are part of that identity. Homogeneous Neumann correction data preserve a normal velocity already imposed by the predictor, while tangential no-slip conditions require their own velocity treatment. At a pressure outlet, the corrected normal velocity must remain adjustable. An all-Neumann problem also requires both a reference pressure and compatible boundary fluxes. These address different issues: the first removes a constant nullspace, while the second ensures that a solution exists.
+
+\subsection{Interpretation of the stated stability conditions}
+\label{sec:stability}
+The numerical answer in~\eqref{eq:dt_result} follows the requested equation (8.3). Two qualifications are relevant when using it in an implementation. First, the componentwise condition
+\begin{equation}
+\dt\leq C_c\min\left(\frac{h}{|u|_{\max}},\frac{h}{|v|_{\max}}\right)
+\end{equation}
+is not identical, for the same constant $C_c$, to the summed condition
+\begin{equation}
+\dt\frac{|u|_{\max}+|v|_{\max}}{h}\leq C_c.
+\end{equation}
+For the supplied values and $C_c=1$, the summed form gives $\dt\leq0.02/3\approx0.00667$, whereas the componentwise convection limit is $0.01$.
+
+Second, satisfying separate convection and diffusion bounds is not a universal stability proof for Forward Euler with centred convection. For example, applying this combination to pure linear advection, $q_t+a q_x=0$, gives
+\begin{equation}
+q_j^{n+1}=q_j^n-\frac{a\dt}{2h}(q_{j+1}^n-q_{j-1}^n).
+\end{equation}
+For a Fourier mode, its amplification factor satisfies
+\begin{equation}
+A=1-\mathrm{i}\frac{a\dt}{h}\sin\theta,
+\qquad
+|A|^2=1+\left(\frac{a\dt}{h}\right)^2\sin^2\theta.
+\end{equation}
+For nonzero $a\dt$ and modes with $\sin\theta\neq0$, this exceeds one. Thus the pure-advection scheme is unstable despite a small convection CFL number. Viscosity supplies damping, but the combined stability behaviour depends on both effects. Consequently, $0.01$ should be described as the limiting value predicted by the requested rule, rather than an independently established maximum stable step for the full scheme.
+
+\subsection{Accuracy and subsequent verification}
+Forward Euler is first-order accurate in time, and the central interior spatial formulas are second-order accurate for smooth solutions. Under suitable stability, regularity and boundary consistency assumptions, one therefore expects an error of the form $O(\dt)+O(h^2)$. Projection boundary errors, nonsmooth data such as the moving-lid corners, and an insufficiently accurate Poisson solve can affect observed convergence.
+
+The numerical experiments of Section~\ref{sec:task7} confirm these expectations. The identity~\eqref{eq:residual} holds to rounding precision (Table~\ref{tab:verify}), inlet and outlet fluxes agree exactly in the channel and step problems, and the channel solution converges to the Poiseuille profile at second order (Table~\ref{tab:channel}). The cavity centreline profiles also converge at second order, and the steady solution is independent of the time step. The slower convergence of the reattachment length is consistent with the non-smooth solution at the step corner. In practice, the time step of the implementation was chosen with the stricter rule~\eqref{eq:dt_code}, which also accounts for the instability of centred convection discussed in Section~\ref{sec:stability}.
+
+\begin{thebibliography}{9}
+\addcontentsline{toc}{section}{References}
+\bibitem{project}
+D. Mirzaei.
+\emph{Project: Finite Difference Solution of Incompressible Navier--Stokes Equations}.
+Course project description, 29 October 2026. Tasks 1--8 and Sections 1--10.
+
+\bibitem{guidance}
+D. Mirzaei.
+\emph{Finite Difference Solution of Incompressible Navier--Stokes Equations: Implementation Guidance}.
+Course document, December 2026.
+
+\bibitem{bruger}
+A. Br\"uger, B. Gustafsson, P. L\"otstedt and J. Nilsson.
+High order accurate solution of the incompressible Navier--Stokes equations.
+\emph{Journal of Computational Physics}, 203(1):49--71, 2005.
+\href{https://doi.org/10.1016/j.jcp.2004.08.019}{doi:10.1016/j.jcp.2004.08.019}.
+
+\bibitem{kampanis}
+N. A. Kampanis and J. A. Ekaterinaris.
+A staggered grid, high-order accurate method for the incompressible Navier--Stokes equations.
+\emph{Journal of Computational Physics}, 215(2):589--613, 2006.
+\href{https://doi.org/10.1016/j.jcp.2005.11.014}{doi:10.1016/j.jcp.2005.11.014}.
+
+\bibitem{guermond}
+J. L. Guermond, P. Minev and J. Shen.
+An overview of projection methods for incompressible flows.
+\emph{Computer Methods in Applied Mechanics and Engineering}, 195(44--47):6011--6045, 2006.
+\href{https://doi.org/10.1016/j.cma.2005.10.010}{doi:10.1016/j.cma.2005.10.010}.
+\end{thebibliography}
+
+\end{document}
